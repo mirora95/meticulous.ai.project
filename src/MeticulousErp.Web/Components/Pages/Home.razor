@@ -78,13 +78,23 @@ else
         <MudItem xs="12" md="5">
             <MudPaper Class="pa-4" Elevation="2" data-testid="orders-by-status">
                 <MudText Typo="Typo.h6" GutterBottom="true">Orders by status</MudText>
-                @foreach (var entry in _stats.OrdersByStatus)
-                {
-                    <div class="d-flex align-center justify-space-between py-1">
-                        <MudText Typo="Typo.body2">@entry.Key</MudText>
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@entry.Value</MudChip>
+                <div class="d-flex flex-column flex-sm-row align-center ga-4">
+                    <MudChart ChartType="ChartType.Donut"
+                              ChartSeries="_statusSeries"
+                              ChartLabels="_statusLabels"
+                              ChartOptions="_statusChartOptions"
+                              Width="200px" Height="200px"
+                              data-testid="orders-by-status-chart" />
+                    <div class="flex-grow-1" style="width:100%">
+                        @foreach (var entry in _stats.OrdersByStatus)
+                        {
+                            <div class="d-flex align-center justify-space-between py-1">
+                                <MudText Typo="Typo.body2">@entry.Key</MudText>
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@entry.Value</MudChip>
+                            </div>
+                        }
                     </div>
-                }
+                </div>
             </MudPaper>
         </MudItem>
     </MudGrid>
@@ -92,9 +102,23 @@ else
 
 @code {
     private DashboardStatistics? _stats;
+    private List<ChartSeries<double>> _statusSeries = [];
+    private string[] _statusLabels = [];
+
+    // Mirrors StatusColor below (Pending/Processing/Shipped/Delivered/Cancelled), keeping the
+    // donut slices consistent with the status chip colors used elsewhere on the page.
+    private readonly ChartOptions _statusChartOptions = new()
+    {
+        ChartPalette = ["#F59E0B", "#0EA5E9", "#4F46E5", "#16A34A", "#DC2626"]
+    };
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync() => _stats = await DashboardService.GetStatisticsAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _stats = await DashboardService.GetStatisticsAsync();
+        _statusSeries = [new ChartSeries<double> { Name = "Orders", Data = _stats.OrdersByStatus.Values.Select(v => (double)v).ToArray() }];
+        _statusLabels = [.. _stats.OrdersByStatus.Keys];
+    }
 
     private static Color StatusColor(OrderStatus status) => status switch
     {
