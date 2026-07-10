@@ -1,0 +1,14 @@
+@using MeticulousErp.Web.Configuration
+@using Microsoft.Extensions.Options
+@inject IOptions<MeticulousOptions> Options
+
+@{
+    var meticulous = Options.Value;
+}
+@if (meticulous.CanRender)
+{
+    <script data-recording-token="@meticulous.ProjectId"
+            data-is-production-environment="@(meticulous.IsProductionEnvironment ? "true" : "false")"
+            src="@meticulous.ScriptUrl"
+            data-testid="meticulous-recorder"></script>
+}

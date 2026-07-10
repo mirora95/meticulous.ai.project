@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/out/
+**/.vs/
+**/.vscode/
+**/.git/
+**/.github/
+**/*.user
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/node_modules/
+README.md
+LICENSE
+docker-compose*.yml

@@ -1,0 +1,162 @@
+@page "/orders"
+@attribute [Authorize]
+@inject IOrderService OrderService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Orders · Meticulous ERP</PageTitle>
+
+<div class="d-flex align-center mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1" data-testid="orders-title">Orders</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="() => OpenEditorAsync(null)" data-testid="orders-add">New order</MudButton>
+</div>
+
+<MudTable @ref="_table" ServerData="LoadDataAsync" Hover="true" Elevation="2" Dense="true"
+          Loading="_loading" data-testid="orders-table">
+    <ToolBarContent>
+        <MudTextField T="string" ValueChanged="OnSearchChanged" Placeholder="Search orders..."
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      IconSize="Size.Medium" Clearable="true" DebounceInterval="300"
+                      Class="mt-0" data-testid="orders-search" />
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>Order #</MudTh>
+        <MudTh>Customer</MudTh>
+        <MudTh>Date</MudTh>
+        <MudTh Style="text-align:right">Items</MudTh>
+        <MudTh Style="text-align:right">Total</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh Style="text-align:right">Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Order #">@context.OrderNumber</MudTd>
+        <MudTd DataLabel="Customer">@context.Customer?.Name</MudTd>
+        <MudTd DataLabel="Date">@context.OrderDate.ToLocalTime().ToString("d")</MudTd>
+        <MudTd DataLabel="Items" Style="text-align:right">@context.TotalItems</MudTd>
+        <MudTd DataLabel="Total" Style="text-align:right">@context.TotalAmount.ToString("C")</MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Actions" Style="text-align:right">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                           OnClick="() => OpenEditorAsync(context)" data-testid="order-edit" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                           OnClick="() => DeleteAsync(context)" data-testid="order-delete" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4" data-testid="orders-empty">No orders found.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" data-testid="orders-pager" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private MudTable<Order> _table = default!;
+    private string? _search;
+    private bool _loading;
+
+    private async Task<TableData<Order>> LoadDataAsync(TableState state, CancellationToken cancellationToken)
+    {
+        _loading = true;
+        try
+        {
+            var options = new QueryOptions
+            {
+                Search = _search,
+                Page = state.Page + 1,
+                PageSize = state.PageSize
+            };
+            var result = await OrderService.GetOrdersAsync(options, cancellationToken);
+            return new TableData<Order> { Items = result.Items, TotalItems = result.TotalCount };
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnSearchChanged(string? value)
+    {
+        _search = value;
+        await _table.ReloadServerData();
+    }
+
+    private async Task OpenEditorAsync(Order? existing)
+    {
+        var isEdit = existing is not null;
+        Order model;
+        if (existing is null)
+        {
+            model = new Order { OrderDate = DateTime.Today, Items = new List<OrderItem>() };
+        }
+        else
+        {
+            var full = await OrderService.GetOrderAsync(existing.Id);
+            if (full is null)
+            {
+                Snackbar.Add("That order no longer exists.", Severity.Warning);
+                await _table.ReloadServerData();
+                return;
+            }
+            model = Clone(full);
+        }
+
+        var parameters = new DialogParameters<OrderDialog>
+        {
+            { x => x.Model, model },
+            { x => x.IsEdit, isEdit }
+        };
+        var title = isEdit ? $"Edit order {existing!.OrderNumber}" : "New order";
+        var dialog = await DialogService.ShowAsync<OrderDialog>(title, parameters);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false })
+            await _table.ReloadServerData();
+    }
+
+    private async Task DeleteAsync(Order order)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>
+        {
+            { x => x.Message, $"Delete order {order.OrderNumber}? This cannot be undone." },
+            { x => x.ConfirmText, "Delete" }
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Delete order", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+            return;
+
+        await OrderService.DeleteOrderAsync(order.Id);
+        Snackbar.Add($"Order {order.OrderNumber} deleted.", Severity.Success);
+        await _table.ReloadServerData();
+    }
+
+    private static Order Clone(Order o) => new()
+    {
+        Id = o.Id,
+        OrderNumber = o.OrderNumber,
+        CustomerId = o.CustomerId,
+        OrderDate = o.OrderDate,
+        Status = o.Status,
+        Items = o.Items.Select(i => new OrderItem
+        {
+            ProductId = i.ProductId,
+            Quantity = i.Quantity,
+            UnitPrice = i.UnitPrice
+        }).ToList()
+    };
+
+    private static Color StatusColor(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => Color.Warning,
+        OrderStatus.Processing => Color.Info,
+        OrderStatus.Shipped => Color.Primary,
+        OrderStatus.Delivered => Color.Success,
+        OrderStatus.Cancelled => Color.Error,
+        _ => Color.Default
+    };
+}

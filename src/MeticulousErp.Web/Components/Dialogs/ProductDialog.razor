@@ -1,0 +1,94 @@
+@namespace MeticulousErp.Web.Components.Dialogs
+@inject IProductService ProductService
+@inject ISnackbar Snackbar
+
+<MudDialog data-testid="product-dialog">
+    <DialogContent>
+        <EditForm Model="Model" OnValidSubmit="SubmitAsync" id="product-form">
+            <DataAnnotationsValidator />
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Name" Label="Name" For="@(() => Model.Name)"
+                                  Immediate="true" data-testid="product-name" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Sku" Label="SKU" For="@(() => Model.Sku)"
+                                  Immediate="true" data-testid="product-sku" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Category" Label="Category" For="@(() => Model.Category)"
+                                  data-testid="product-category" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.Price" Label="Price" For="@(() => Model.Price)"
+                                     Format="F2" Min="0" Adornment="Adornment.Start" AdornmentText="$"
+                                     data-testid="product-price" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.StockQuantity" Label="Stock quantity"
+                                     For="@(() => Model.StockQuantity)" Min="0" data-testid="product-stock" />
+                </MudItem>
+                <MudItem xs="12" sm="6" Class="d-flex align-center">
+                    <MudSwitch @bind-Value="Model.IsActive" Label="Active" Color="Color.Primary"
+                               data-testid="product-active" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.Description" Label="Description" For="@(() => Model.Description)"
+                                  Lines="3" data-testid="product-description" />
+                </MudItem>
+            </MudGrid>
+        </EditForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" data-testid="product-cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" ButtonType="ButtonType.Submit"
+                   form="product-form" Disabled="_saving" data-testid="product-save">
+            @(_saving ? "Saving..." : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Gets or sets the product being created or edited.</summary>
+    [Parameter]
+    public Product Model { get; set; } = new();
+
+    /// <summary>Gets or sets a value indicating whether an existing product is being edited.</summary>
+    [Parameter]
+    public bool IsEdit { get; set; }
+
+    private bool _saving;
+
+    private async Task SubmitAsync()
+    {
+        _saving = true;
+        try
+        {
+            if (IsEdit)
+            {
+                await ProductService.UpdateProductAsync(Model);
+                Snackbar.Add($"Product '{Model.Name}' updated.", Severity.Success);
+            }
+            else
+            {
+                await ProductService.CreateProductAsync(Model);
+                Snackbar.Add($"Product '{Model.Name}' created.", Severity.Success);
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

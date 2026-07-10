@@ -1,0 +1,108 @@
+@page "/"
+@using MeticulousErp.Application.Models
+@attribute [Authorize]
+@inject IDashboardService DashboardService
+
+<PageTitle>Dashboard · Meticulous ERP</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true" data-testid="dashboard-title">Dashboard</MudText>
+<MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">Overview of your ERP activity.</MudText>
+
+@if (_stats is null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" data-testid="dashboard-loading" />
+}
+else
+{
+    <MudGrid Spacing="3" data-testid="dashboard-stats">
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 d-flex align-center" Elevation="2" data-testid="stat-customers">
+                <MudAvatar Color="Color.Primary" Class="mr-4"><MudIcon Icon="@Icons.Material.Filled.People" /></MudAvatar>
+                <div>
+                    <MudText Typo="Typo.h5">@_stats.CustomerCount</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">Customers</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 d-flex align-center" Elevation="2" data-testid="stat-products">
+                <MudAvatar Color="Color.Secondary" Class="mr-4"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></MudAvatar>
+                <div>
+                    <MudText Typo="Typo.h5">@_stats.ProductCount</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">Products</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 d-flex align-center" Elevation="2" data-testid="stat-orders">
+                <MudAvatar Color="Color.Info" Class="mr-4"><MudIcon Icon="@Icons.Material.Filled.ReceiptLong" /></MudAvatar>
+                <div>
+                    <MudText Typo="Typo.h5">@_stats.OrderCount</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">Orders</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 d-flex align-center" Elevation="2" data-testid="stat-revenue">
+                <MudAvatar Color="Color.Success" Class="mr-4"><MudIcon Icon="@Icons.Material.Filled.Payments" /></MudAvatar>
+                <div>
+                    <MudText Typo="Typo.h5">@_stats.TotalRevenue.ToString("C0")</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">Revenue</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="7">
+            <MudPaper Class="pa-4" Elevation="2" data-testid="recent-orders">
+                <MudText Typo="Typo.h6" GutterBottom="true">Recent orders</MudText>
+                <MudTable Items="_stats.RecentOrders" Hover="true" Elevation="0" Dense="true">
+                    <HeaderContent>
+                        <MudTh>Order</MudTh>
+                        <MudTh>Customer</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh Style="text-align:right">Total</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Order">@context.OrderNumber</MudTd>
+                        <MudTd DataLabel="Customer">@context.Customer?.Name</MudTd>
+                        <MudTd DataLabel="Status">
+                            <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Total" Style="text-align:right">@context.TotalAmount.ToString("C")</MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><MudText>No orders yet.</MudText></NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudPaper Class="pa-4" Elevation="2" data-testid="orders-by-status">
+                <MudText Typo="Typo.h6" GutterBottom="true">Orders by status</MudText>
+                @foreach (var entry in _stats.OrdersByStatus)
+                {
+                    <div class="d-flex align-center justify-space-between py-1">
+                        <MudText Typo="Typo.body2">@entry.Key</MudText>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@entry.Value</MudChip>
+                    </div>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private DashboardStatistics? _stats;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync() => _stats = await DashboardService.GetStatisticsAsync();
+
+    private static Color StatusColor(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => Color.Warning,
+        OrderStatus.Processing => Color.Info,
+        OrderStatus.Shipped => Color.Primary,
+        OrderStatus.Delivered => Color.Success,
+        OrderStatus.Cancelled => Color.Error,
+        _ => Color.Default
+    };
+}

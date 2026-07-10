@@ -1,0 +1,148 @@
+@page "/customers"
+@attribute [Authorize]
+@inject ICustomerService CustomerService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Customers · Meticulous ERP</PageTitle>
+
+<div class="d-flex align-center mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1" data-testid="customers-title">Customers</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="() => OpenEditorAsync(null)" data-testid="customers-add">New customer</MudButton>
+</div>
+
+<MudTable @ref="_table" ServerData="LoadDataAsync" Hover="true" Elevation="2" Dense="true"
+          Loading="_loading" data-testid="customers-table">
+    <ToolBarContent>
+        <MudTextField T="string" ValueChanged="OnSearchChanged" Placeholder="Search customers..."
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      IconSize="Size.Medium" Clearable="true" Immediate="false" DebounceInterval="300"
+                      Class="mt-0" data-testid="customers-search" />
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Company</MudTh>
+        <MudTh>Email</MudTh>
+        <MudTh>Location</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh Style="text-align:right">Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Company">@context.Company</MudTd>
+        <MudTd DataLabel="Email">@context.Email</MudTd>
+        <MudTd DataLabel="Location">@context.City, @context.Country</MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Actions" Style="text-align:right">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                           OnClick="() => OpenEditorAsync(context)" data-testid="customer-edit" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                           OnClick="() => DeleteAsync(context)" data-testid="customer-delete" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4" data-testid="customers-empty">No customers found.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" data-testid="customers-pager" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private MudTable<Customer> _table = default!;
+    private string? _search;
+    private bool _loading;
+
+    private async Task<TableData<Customer>> LoadDataAsync(TableState state, CancellationToken cancellationToken)
+    {
+        _loading = true;
+        try
+        {
+            var options = new QueryOptions
+            {
+                Search = _search,
+                Page = state.Page + 1,
+                PageSize = state.PageSize
+            };
+            var result = await CustomerService.GetCustomersAsync(options, cancellationToken);
+            return new TableData<Customer> { Items = result.Items, TotalItems = result.TotalCount };
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnSearchChanged(string? value)
+    {
+        _search = value;
+        await _table.ReloadServerData();
+    }
+
+    private async Task OpenEditorAsync(Customer? existing)
+    {
+        var isEdit = existing is not null;
+        var model = existing is null ? new Customer() : Clone(existing);
+
+        var parameters = new DialogParameters<CustomerDialog>
+        {
+            { x => x.Model, model },
+            { x => x.IsEdit, isEdit }
+        };
+        var title = isEdit ? "Edit customer" : "New customer";
+        var dialog = await DialogService.ShowAsync<CustomerDialog>(title, parameters);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false })
+            await _table.ReloadServerData();
+    }
+
+    private async Task DeleteAsync(Customer customer)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>
+        {
+            { x => x.Message, $"Delete customer '{customer.Name}'? This cannot be undone." },
+            { x => x.ConfirmText, "Delete" }
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Delete customer", parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+            return;
+
+        try
+        {
+            await CustomerService.DeleteCustomerAsync(customer.Id);
+            Snackbar.Add($"Customer '{customer.Name}' deleted.", Severity.Success);
+            await _table.ReloadServerData();
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("This customer could not be deleted because it has related orders.", Severity.Error);
+        }
+    }
+
+    private static Customer Clone(Customer c) => new()
+    {
+        Id = c.Id,
+        Name = c.Name,
+        Company = c.Company,
+        Email = c.Email,
+        Phone = c.Phone,
+        City = c.City,
+        Country = c.Country,
+        Status = c.Status,
+        CreatedAtUtc = c.CreatedAtUtc
+    };
+
+    private static Color StatusColor(CustomerStatus status) => status switch
+    {
+        CustomerStatus.Active => Color.Success,
+        CustomerStatus.Prospect => Color.Info,
+        CustomerStatus.Inactive => Color.Default,
+        _ => Color.Default
+    };
+}

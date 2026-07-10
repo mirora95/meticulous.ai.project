@@ -1,0 +1,53 @@
+@page "/login"
+@using Microsoft.Extensions.Options
+@attribute [AllowAnonymous]
+@inject IOptions<DemoAuthOptions> DemoAuth
+
+<PageTitle>Sign in · Meticulous ERP</PageTitle>
+
+<div class="login-wrapper" data-testid="login-page">
+    <MudPaper Elevation="6" Class="login-card pa-8" data-testid="login-card">
+        <div class="d-flex flex-column align-center mb-6">
+            <MudAvatar Color="Color.Primary" Size="Size.Large" Class="mb-3">
+                <MudIcon Icon="@Icons.Material.Filled.Inventory" />
+            </MudAvatar>
+            <MudText Typo="Typo.h5" HtmlTag="h1">Meticulous ERP</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">Sign in to continue</MudText>
+        </div>
+
+        @if (HasError)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4" data-testid="login-error">
+                Invalid username or password.
+            </MudAlert>
+        }
+
+        <form method="post" action="/account/login" data-enhance="false" data-testid="login-form">
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+
+            <label class="login-label" for="username">Username</label>
+            <input id="username" name="username" class="login-field" autocomplete="username"
+                   value="@DemoAuth.Value.Username" required data-testid="login-username" />
+
+            <label class="login-label" for="password">Password</label>
+            <input id="password" name="password" type="password" class="login-field" autocomplete="current-password"
+                   value="@DemoAuth.Value.Password" required data-testid="login-password" />
+
+            <button type="submit" class="login-submit" data-testid="login-submit">Sign in</button>
+        </form>
+
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mt-6" data-testid="login-hint">
+            Demo credentials — <strong>@DemoAuth.Value.Username</strong> / <strong>@DemoAuth.Value.Password</strong>
+        </MudAlert>
+    </MudPaper>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "error")]
+    private string? Error { get; set; }
+
+    private bool HasError => !string.IsNullOrEmpty(Error);
+}

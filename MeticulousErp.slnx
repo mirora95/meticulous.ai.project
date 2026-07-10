@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MeticulousErp.Application/MeticulousErp.Application.csproj" />
+    <Project Path="src/MeticulousErp.Domain/MeticulousErp.Domain.csproj" />
+    <Project Path="src/MeticulousErp.Infrastructure/MeticulousErp.Infrastructure.csproj" />
+    <Project Path="src/MeticulousErp.Web/MeticulousErp.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MeticulousErp.Tests/MeticulousErp.Tests.csproj" />
+  </Folder>
+</Solution>

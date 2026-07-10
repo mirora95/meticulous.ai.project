@@ -1,0 +1,48 @@
+name: Deploy Test
+
+# Automatically deploys the main branch to the Azure App Service test/staging environment.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  # Change this to the name of your Azure App Service.
+  AZURE_WEBAPP_NAME: meticulous-erp-demo
+
+jobs:
+  deploy:
+    name: Build & Deploy to Test
+    runs-on: ubuntu-latest
+    environment:
+      name: test
+      url: ${{ steps.deploy.outputs.webapp-url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore MeticulousErp.slnx
+
+      - name: Build (warnings as errors)
+        run: dotnet build MeticulousErp.slnx -c Release --no-restore /p:TreatWarningsAsErrors=true
+
+      - name: Test
+        run: dotnet test MeticulousErp.slnx -c Release --no-build --verbosity normal
+
+      - name: Publish web app
+        run: dotnet publish src/MeticulousErp.Web/MeticulousErp.Web.csproj -c Release --no-build -o ./publish
+
+      - name: Deploy to Azure App Service (test)
+        id: deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ./publish

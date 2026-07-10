@@ -1,0 +1,98 @@
+@namespace MeticulousErp.Web.Components.Dialogs
+@inject ICustomerService CustomerService
+@inject ISnackbar Snackbar
+
+<MudDialog data-testid="customer-dialog">
+    <DialogContent>
+        <EditForm Model="Model" OnValidSubmit="SubmitAsync" id="customer-form">
+            <DataAnnotationsValidator />
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Name" Label="Full name" For="@(() => Model.Name)"
+                                  Immediate="true" data-testid="customer-name" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Company" Label="Company" For="@(() => Model.Company)"
+                                  Immediate="true" data-testid="customer-company" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Email" Label="Email" For="@(() => Model.Email)"
+                                  InputType="InputType.Email" Immediate="true" data-testid="customer-email" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Phone" Label="Phone" For="@(() => Model.Phone)"
+                                  data-testid="customer-phone" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.City" Label="City" For="@(() => Model.City)"
+                                  data-testid="customer-city" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Country" Label="Country" For="@(() => Model.Country)"
+                                  data-testid="customer-country" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect @bind-Value="Model.Status" Label="Status" For="@(() => Model.Status)"
+                               data-testid="customer-status">
+                        @foreach (var status in Enum.GetValues<CustomerStatus>())
+                        {
+                            <MudSelectItem Value="status">@status</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            </MudGrid>
+        </EditForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" data-testid="customer-cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" ButtonType="ButtonType.Submit"
+                   form="customer-form" Disabled="_saving" data-testid="customer-save">
+            @(_saving ? "Saving..." : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Gets or sets the customer being created or edited.</summary>
+    [Parameter]
+    public Customer Model { get; set; } = new();
+
+    /// <summary>Gets or sets a value indicating whether an existing customer is being edited.</summary>
+    [Parameter]
+    public bool IsEdit { get; set; }
+
+    private bool _saving;
+
+    private async Task SubmitAsync()
+    {
+        _saving = true;
+        try
+        {
+            if (IsEdit)
+            {
+                await CustomerService.UpdateCustomerAsync(Model);
+                Snackbar.Add($"Customer '{Model.Name}' updated.", Severity.Success);
+            }
+            else
+            {
+                await CustomerService.CreateCustomerAsync(Model);
+                Snackbar.Add($"Customer '{Model.Name}' created.", Severity.Success);
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

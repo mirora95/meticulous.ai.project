@@ -1,0 +1,29 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: meticulous-erp-demo:latest
+    container_name: meticulous-erp-demo
+    ports:
+      - "8080:8080"
+    environment:
+      # Use the Testing environment so the Meticulous recorder is enabled locally.
+      ASPNETCORE_ENVIRONMENT: Testing
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Data Source=/app/data/erp-demo.db"
+      # Provide your Meticulous project id to activate the recorder in this environment.
+      Meticulous__Enabled: "true"
+      Meticulous__ProjectId: "${METICULOUS_PROJECT_ID:-}"
+    volumes:
+      - erp-data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  erp-data:

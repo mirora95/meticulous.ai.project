@@ -1,0 +1,182 @@
+@namespace MeticulousErp.Web.Components.Dialogs
+@inject IOrderService OrderService
+@inject ICustomerService CustomerService
+@inject IProductService ProductService
+@inject ISnackbar Snackbar
+
+<MudDialog data-testid="order-dialog">
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" data-testid="order-loading" />
+        }
+        else
+        {
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="int" Value="Model.CustomerId" ValueChanged="OnCustomerChanged" Label="Customer"
+                               Required="true" data-testid="order-customer">
+                        @foreach (var customer in _customers)
+                        {
+                            <MudSelectItem Value="customer.Id">@customer.Name — @customer.Company</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="3">
+                    <MudDatePicker @bind-Date="_orderDate" Label="Order date" data-testid="order-date" />
+                </MudItem>
+                <MudItem xs="12" sm="3">
+                    <MudSelect @bind-Value="Model.Status" Label="Status" data-testid="order-status">
+                        @foreach (var status in Enum.GetValues<OrderStatus>())
+                        {
+                            <MudSelectItem Value="status">@status</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            </MudGrid>
+
+            <div class="d-flex align-center mt-4 mb-2">
+                <MudText Typo="Typo.subtitle1">Line items</MudText>
+                <MudSpacer />
+                <MudButton StartIcon="@Icons.Material.Filled.Add" Color="Color.Primary" Size="Size.Small"
+                           OnClick="AddItem" data-testid="order-add-item">Add line</MudButton>
+            </div>
+
+            <MudTable Items="Model.Items" Dense="true" Hover="true" Elevation="0" data-testid="order-items-table">
+                <HeaderContent>
+                    <MudTh>Product</MudTh>
+                    <MudTh Style="width:120px">Quantity</MudTh>
+                    <MudTh Style="width:120px">Unit price</MudTh>
+                    <MudTh Style="width:120px">Line total</MudTh>
+                    <MudTh Style="width:48px"></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Product">
+                        <MudSelect T="int" Value="context.ProductId" ValueChanged="@(id => OnProductChanged(context, id))"
+                                   Dense="true" Required="true" data-testid="order-item-product">
+                            @foreach (var product in _products)
+                            {
+                                <MudSelectItem Value="product.Id">@product.Name (@product.Sku)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudTd>
+                    <MudTd DataLabel="Quantity">
+                        <MudNumericField T="int" Value="context.Quantity"
+                                         ValueChanged="@(q => OnQuantityChanged(context, q))"
+                                         Min="1" Margin="Margin.Dense" data-testid="order-item-quantity" />
+                    </MudTd>
+                    <MudTd DataLabel="Unit price">@context.UnitPrice.ToString("C")</MudTd>
+                    <MudTd DataLabel="Line total">@context.LineTotal.ToString("C")</MudTd>
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                       OnClick="@(() => RemoveItem(context))" data-testid="order-item-remove" />
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+
+            <div class="d-flex justify-end mt-4">
+                <MudText Typo="Typo.h6" data-testid="order-total">Total: @Model.TotalAmount.ToString("C")</MudText>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" data-testid="order-cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitAsync"
+                   Disabled="_saving || _loading" data-testid="order-save">
+            @(_saving ? "Saving..." : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Gets or sets the order being created or edited.</summary>
+    [Parameter]
+    public Order Model { get; set; } = new();
+
+    /// <summary>Gets or sets a value indicating whether an existing order is being edited.</summary>
+    [Parameter]
+    public bool IsEdit { get; set; }
+
+    private IReadOnlyList<Customer> _customers = [];
+    private IReadOnlyList<Product> _products = [];
+    private DateTime? _orderDate = DateTime.Today;
+    private bool _loading = true;
+    private bool _saving;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var customerPage = await CustomerService.GetCustomersAsync(new QueryOptions { Page = 1, PageSize = 100 });
+        _customers = customerPage.Items;
+        _products = await ProductService.GetActiveProductsAsync();
+
+        Model.Items = new List<OrderItem>(Model.Items);
+        if (Model.OrderDate != default)
+            _orderDate = Model.OrderDate;
+
+        _loading = false;
+    }
+
+    private void OnCustomerChanged(int customerId) => Model.CustomerId = customerId;
+
+    private void AddItem() => Model.Items.Add(new OrderItem { Quantity = 1 });
+
+    private void RemoveItem(OrderItem item) => Model.Items.Remove(item);
+
+    private void OnProductChanged(OrderItem item, int productId)
+    {
+        item.ProductId = productId;
+        var product = _products.FirstOrDefault(p => p.Id == productId);
+        if (product is not null)
+            item.UnitPrice = product.Price;
+    }
+
+    private void OnQuantityChanged(OrderItem item, int quantity) => item.Quantity = quantity < 1 ? 1 : quantity;
+
+    private async Task SubmitAsync()
+    {
+        if (Model.CustomerId <= 0)
+        {
+            Snackbar.Add("Please select a customer.", Severity.Warning);
+            return;
+        }
+
+        if (Model.Items.Count == 0 || Model.Items.Any(i => i.ProductId <= 0))
+        {
+            Snackbar.Add("Please add at least one line item and choose a product for each line.", Severity.Warning);
+            return;
+        }
+
+        Model.OrderDate = (_orderDate ?? DateTime.Today).ToUniversalTime();
+
+        _saving = true;
+        try
+        {
+            if (IsEdit)
+            {
+                await OrderService.UpdateOrderAsync(Model);
+                Snackbar.Add($"Order {Model.OrderNumber} updated.", Severity.Success);
+            }
+            else
+            {
+                var created = await OrderService.CreateOrderAsync(Model);
+                Snackbar.Add($"Order {created.OrderNumber} created.", Severity.Success);
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}
