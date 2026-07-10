@@ -26,7 +26,7 @@ coverage/
 *.coverage
 *.trx
 
-# SQLite databases (created and seeded at runtime)
+# SQLite databases (used by unit tests only; runtime uses PostgreSQL)
 *.db
 *.db-shm
 *.db-wal

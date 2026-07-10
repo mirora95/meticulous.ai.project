@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: meticulous-erp-demo
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Set the actual PostgreSQL connection string in the Render dashboard
+      # (Service -> Environment -> Add Environment Variable). Not stored in source.
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Meticulous__Enabled
+        value: "false"
+      - key: Meticulous__ProjectId
+        sync: false

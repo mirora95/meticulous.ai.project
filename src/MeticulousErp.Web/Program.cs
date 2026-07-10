@@ -68,7 +68,7 @@ public class Program
 
         var app = builder.Build();
 
-        // Ensure the SQLite database exists and is seeded before serving traffic.
+        // Ensure the database exists and is seeded before serving traffic.
         await MeticulousErp.Infrastructure.DependencyInjection.InitializeDatabaseAsync(app.Services);
 
         if (!app.Environment.IsDevelopment())

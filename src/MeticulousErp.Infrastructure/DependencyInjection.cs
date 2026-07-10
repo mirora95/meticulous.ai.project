@@ -1,7 +1,6 @@
 using MeticulousErp.Application.Interfaces;
 using MeticulousErp.Infrastructure.Persistence;
 using MeticulousErp.Infrastructure.Persistence.Repositories;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +11,7 @@ namespace MeticulousErp.Infrastructure;
 /// <summary>Registration helpers for the infrastructure layer (EF Core, repositories, seeding).</summary>
 public static class DependencyInjection
 {
-    /// <summary>The configuration key of the SQLite connection string.</summary>
+    /// <summary>The configuration key of the PostgreSQL connection string.</summary>
     public const string ConnectionStringName = "DefaultConnection";
 
     /// <summary>Registers the database context and repository implementations.</summary>
@@ -22,11 +21,11 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString(ConnectionStringName)
-            ?? "Data Source=erp-demo.db";
+            ?? throw new InvalidOperationException(
+                $"Connection string '{ConnectionStringName}' is not configured. " +
+                "Set it via appsettings, or the ConnectionStrings__DefaultConnection environment variable.");
 
-        EnsureSqliteDirectoryExists(connectionString);
-
-        services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
@@ -46,20 +45,5 @@ public static class DependencyInjection
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DataSeeder));
         await DataSeeder.SeedAsync(context, logger, cancellationToken);
-    }
-
-    /// <summary>
-    /// Ensures the directory that will contain the SQLite database file exists, so the provider can
-    /// create the file on first run in Docker volumes or Azure persisted storage.
-    /// </summary>
-    private static void EnsureSqliteDirectoryExists(string connectionString)
-    {
-        var connection = new SqliteConnectionStringBuilder(connectionString);
-        if (string.IsNullOrWhiteSpace(connection.DataSource))
-            return;
-
-        var directory = Path.GetDirectoryName(Path.GetFullPath(connection.DataSource));
-        if (!string.IsNullOrEmpty(directory))
-            Directory.CreateDirectory(directory);
     }
 }

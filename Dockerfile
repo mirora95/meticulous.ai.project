@@ -29,12 +29,12 @@ RUN apt-get update \
 
 COPY --from=build /app/publish ./
 
-# Writable directory for the SQLite database (owned by the non-root app user).
-RUN mkdir -p /app/data && chown -R app:app /app/data
-
 ENV ASPNETCORE_URLS=http://+:8080 \
-    ASPNETCORE_ENVIRONMENT=Production \
-    ConnectionStrings__DefaultConnection="Data Source=/app/data/erp-demo.db"
+    ASPNETCORE_ENVIRONMENT=Production
+
+# ConnectionStrings__DefaultConnection (PostgreSQL) is supplied at deploy time via an
+# environment variable — e.g. set directly in the Render dashboard. It is intentionally
+# not baked into the image.
 
 EXPOSE 8080
 USER app

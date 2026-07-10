@@ -2,11 +2,11 @@
 
 A production-quality demo application for evaluating **[Meticulous AI](https://www.meticulous.ai/)** visual
 regression testing with **.NET 10**, **ASP.NET Core Blazor** (Interactive Server), **MudBlazor**,
-**Entity Framework Core**, and **SQLite**.
+**Entity Framework Core**, and **PostgreSQL**.
 
 It is a small ERP-style app (Dashboard, Customers, Products, Orders) that demonstrates a complete
-CI/CD workflow: local development → GitHub → automatic deploy to a test environment → per-PR preview
-deployments → Meticulous AI visual regression tests on every pull request with pass/fail status checks.
+workflow: local development → GitHub → automatic deploy to [Render](https://render.com/) → Meticulous AI
+visual regression tests recorded against the running app.
 
 ---
 
@@ -18,7 +18,7 @@ deployments → Meticulous AI visual regression tests on every pull request with
 - 🔎 **Search**, 📄 **server-side pagination**, ✅ **validation**, 💬 **dialogs**, 🔔 **snackbars**
 - 📱 **Responsive, modern UI** with light/dark theme
 - 🧪 **Stable `data-testid` attributes** on every important element (for Meticulous & Playwright)
-- 🗄️ **SQLite** database created and **seeded automatically** (20 customers, 30 products, 15 orders)
+- 🗄️ **PostgreSQL** database created and **seeded automatically** (20 customers, 30 products, 15 orders)
 - ❤️ **Health endpoint** at `/health` (includes a database probe)
 - 🧯 **Global exception handling** and structured logging
 - 🎥 **Meticulous recorder** injected only when enabled (Testing), disabled in Production
@@ -30,11 +30,12 @@ deployments → Meticulous AI visual regression tests on every pull request with
 | Framework | .NET 10 / ASP.NET Core Blazor Web App |
 | Render mode | Interactive Server |
 | UI | MudBlazor + Blazicons (Material icons) |
-| Data | Entity Framework Core 10 + SQLite |
+| Data | Entity Framework Core 10 + PostgreSQL (Npgsql) |
 | Architecture | Clean Architecture, Repository pattern, Dependency Injection |
-| Tests | xUnit (SQLite in-memory) |
+| Tests | xUnit (SQLite in-memory, isolated from the runtime PostgreSQL provider) |
 | Container | Docker + docker-compose |
-| CI/CD | GitHub Actions |
+| CI | GitHub Actions (build/test) |
+| Hosting | [Render](https://render.com/) |
 | Visual regression | Meticulous AI |
 
 ## Solution structure
@@ -48,9 +49,10 @@ MeticulousErp.slnx
 │   └── MeticulousErp.Web              # Blazor Web App, MudBlazor UI, auth, Meticulous, health
 ├── tests/
 │   └── MeticulousErp.Tests            # xUnit unit tests
-├── .github/workflows/                 # ci.yml, deploy-test.yml, pr-preview.yml
+├── .github/workflows/                 # ci.yml (build, test)
 ├── Dockerfile
 ├── docker-compose.yml
+├── render.yaml                        # Render Blueprint (web service definition)
 └── README.md
 ```
 
@@ -61,8 +63,9 @@ The dependency direction is strictly inward: `Web → Infrastructure → Applica
 ## Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- A local **PostgreSQL** instance (or run one via `docker compose up db`)
 - (Optional) [Docker](https://www.docker.com/) for containerised runs
-- (Optional) An [Azure](https://portal.azure.com/) account and a [Meticulous](https://app.meticulous.ai/) account for the full CI/CD flow
+- (Optional) A [Render](https://render.com/) account and a [Meticulous](https://app.meticulous.ai/) account for the full deploy flow
 
 Works on **Windows, macOS and Linux**.
 
@@ -70,15 +73,18 @@ Works on **Windows, macOS and Linux**.
 
 ```bash
 # 1. Clone
-git clone https://github.com/<your-org>/meticulous-erp-demo.git
-cd meticulous-erp-demo
+git clone https://github.com/mirora95/meticulous.ai.project.git
+cd meticulous.ai.project
 
-# 2. Restore, build and test
+# 2. Start a local PostgreSQL instance (skip if you already have one)
+docker compose up -d db
+
+# 3. Restore, build and test
 dotnet restore MeticulousErp.slnx
 dotnet build MeticulousErp.slnx -c Release /p:TreatWarningsAsErrors=true
 dotnet test MeticulousErp.slnx -c Release
 
-# 3. Run the web app
+# 4. Run the web app
 dotnet run --project src/MeticulousErp.Web
 ```
 
@@ -88,7 +94,9 @@ Then open the printed URL (e.g. `https://localhost:7241` or `http://localhost:52
 |----------|----------|
 | `admin`  | `admin123` |
 
-The SQLite database (`erp-demo.db`) is created and seeded automatically on first run.
+The PostgreSQL schema is created and seeded automatically on first run. The default local connection
+string (`appsettings.json`) targets `Host=localhost;Port=5432;Database=meticulous_erp;Username=postgres;Password=postgres`
+— override it via `ConnectionStrings__DefaultConnection` if your local database differs.
 
 ### Run with the Meticulous recorder enabled (Testing environment)
 
@@ -108,8 +116,8 @@ docker compose up --build
 ```
 
 The app is exposed on <http://localhost:8080>. The container runs in the **Testing** environment, so the
-Meticulous recorder is enabled. A named volume (`erp-data`) persists the SQLite database, and a container
-health check probes `/health`.
+Meticulous recorder is enabled. `docker-compose.yml` also starts a PostgreSQL container (`db`) with a named
+volume (`erp-db-data`) that persists the database, and a container health check probes `/health`.
 
 ---
 
@@ -120,7 +128,7 @@ overridden with environment variables (double-underscore syntax, e.g. `Meticulou
 
 | Setting | Purpose |
 |---------|---------|
-| `ConnectionStrings:DefaultConnection` | SQLite connection string |
+| `ConnectionStrings:DefaultConnection` | PostgreSQL connection string |
 | `DemoAuth:Username` / `DemoAuth:Password` | Demo login credentials |
 | `Meticulous:Enabled` | Whether to inject the recorder snippet |
 | `Meticulous:ProjectId` | Meticulous project id (recording token) |
@@ -159,21 +167,21 @@ in-memory SQLite database.
 
 ---
 
-## End-to-end CI/CD + Meticulous workflow
+## Deploying to Render
 
-This is the full flow the repository demonstrates. Steps 4–8 are one-time setup; steps 9–13 happen
-automatically on every pull request.
+This is the full flow the repository is set up for. Steps 4–7 are one-time setup.
 
 ### 1. Clone
 
 ```bash
-git clone https://github.com/<your-org>/meticulous-erp-demo.git
-cd meticulous-erp-demo
+git clone https://github.com/mirora95/meticulous.ai.project.git
+cd meticulous.ai.project
 ```
 
 ### 2. Run locally
 
 ```bash
+docker compose up -d db
 dotnet run --project src/MeticulousErp.Web
 ```
 
@@ -182,91 +190,50 @@ Sign in with `admin` / `admin123` and click through Customers, Products and Orde
 ### 3. Push to GitHub
 
 ```bash
-git remote add origin https://github.com/<your-org>/meticulous-erp-demo.git
+git remote add origin https://github.com/mirora95/meticulous.ai.project.git
 git push -u origin main
 ```
 
 The **CI** workflow (`.github/workflows/ci.yml`) runs immediately: restore → build (warnings as errors)
 → test → publish artifact.
 
-### 4. Create an Azure App Service
+### 4. Create a PostgreSQL database on Render
 
-Create a Linux App Service (Standard **S1** tier or higher — deployment slots are required for PR
-previews) running the **.NET 10** stack:
+In the Render dashboard: **New → PostgreSQL**. Note the **Internal Database URL** once it's provisioned
+— you'll paste it into the web service's environment variables in the next step.
 
-```bash
-az group create --name meticulous-erp-rg --location westeurope
-az appservice plan create --name meticulous-erp-plan --resource-group meticulous-erp-rg --sku S1 --is-linux
-az webapp create --name meticulous-erp-demo --resource-group meticulous-erp-rg \
-  --plan meticulous-erp-plan --runtime "DOTNETCORE:10.0"
+### 5. Create the web service
 
-# Run the test environment as "Testing" so the Meticulous recorder is enabled there.
-az webapp config appsettings set --name meticulous-erp-demo --resource-group meticulous-erp-rg \
-  --settings ASPNETCORE_ENVIRONMENT=Testing
-```
+In the Render dashboard: **New → Blueprint**, point it at this repository (Render will pick up
+`render.yaml` and provision the `meticulous-erp-demo` Docker web service automatically). Alternatively,
+use **New → Web Service** and select **Docker** as the runtime manually.
 
-> Update `AZURE_WEBAPP_NAME` in `deploy-test.yml` and `pr-preview.yml` to match your app name.
+Then, in the service's **Environment** tab, set:
 
-### 5. Configure GitHub secrets
+| Key | Value |
+|-----|-------|
+| `ConnectionStrings__DefaultConnection` | The Postgres connection string from step 4, converted to Npgsql format: `Host=<host>;Port=5432;Database=<db>;Username=<user>;Password=<password>;SSL Mode=Require;Trust Server Certificate=true` |
+| `Meticulous__ProjectId` | Your Meticulous project id (optional, see step 6) |
+| `Meticulous__Enabled` | `true` if you want the recorder active on this service |
 
-In **Settings → Secrets and variables → Actions**, add:
+Render auto-deploys on every push to `main` once connected — no GitHub Actions deploy step is required.
 
-| Secret | Used by | How to get it |
-|--------|---------|---------------|
-| `AZURE_WEBAPP_PUBLISH_PROFILE` | Deploy Test | Azure Portal → App Service → *Get publish profile* |
-| `AZURE_CREDENTIALS` | PR Preview | `az ad sp create-for-rbac --sdk-auth --role contributor --scopes /subscriptions/<sub>/resourceGroups/meticulous-erp-rg` |
-| `AZURE_RESOURCE_GROUP` | PR Preview | e.g. `meticulous-erp-rg` |
-| `METICULOUS_API_TOKEN` | PR Preview (Meticulous step) | Meticulous → Settings → API tokens |
-| `METICULOUS_PROJECT_ID` | PR Preview (recorder) | Meticulous project settings |
-
-### 6. Deploy automatically
-
-Every push to `main` triggers **Deploy Test** (`.github/workflows/deploy-test.yml`), which builds, tests
-and deploys to your Azure App Service test environment.
-
-### 7. Create a Meticulous project
+### 6. Create a Meticulous project
 
 Sign in at <https://app.meticulous.ai/>, create a project, and copy its **Project ID** and an **API token**.
-Put the project id in `appsettings.Testing.json` (or the `METICULOUS_PROJECT_ID` secret) and the token in
-the `METICULOUS_API_TOKEN` secret.
+Set `Meticulous__ProjectId` as an environment variable on the Render service (or in `appsettings.Testing.json`
+for a Testing-environment deploy) and set `Meticulous__Enabled=true` there.
 
-### 8. Add the recorder
+### 7. Record sessions and run visual regression tests
 
-Already done — the `MeticulousRecorder` component injects the snippet when `Meticulous:Enabled` is `true`.
-Deploy the **Testing** environment (the Azure test app and every PR preview run as `Testing`) so the
-recorder is live.
+Browse the deployed service (sign in, create/edit customers, products and orders) so Meticulous can record
+baseline sessions. From there, follow Meticulous's own docs to replay those sessions against future deploys
+— e.g. via the [`alwaysmeticulous/report-diffs-action`](https://github.com/alwaysmeticulous/report-diffs-action)
+GitHub Action pointed at your Render service URL, run manually or on a schedule/webhook of your choosing.
 
-### 9. Record first user sessions
-
-Browse the deployed **Testing** environment (sign in, create/edit customers, products and orders). The
-recorder captures these sessions. Meticulous uses them as the baseline for future visual comparisons.
-
-### 10. Create a pull request
-
-```bash
-git checkout -b my-change
-# make a change
-git commit -am "My change"
-git push -u origin my-change
-# open a PR against main on GitHub
-```
-
-### 11. GitHub automatically deploys a preview
-
-The **PR Preview** workflow (`.github/workflows/pr-preview.yml`) builds the branch, creates an isolated
-Azure deployment slot `pr-<number>`, deploys to it, and comments the **preview URL** on the PR.
-
-### 12. Meticulous automatically runs visual regression tests
-
-Once the preview is healthy, the workflow runs
-[`alwaysmeticulous/report-diffs-action`](https://github.com/alwaysmeticulous/report-diffs-action) against
-the preview URL. Meticulous replays the recorded sessions and compares screenshots to the baseline.
-
-### 13. The PR receives a pass/fail status
-
-Meticulous posts a **status check** on the pull request: ✅ pass when there are no visual regressions,
-❌ fail (with a link to the visual diffs) when it detects changes to review. When the PR is closed, the
-preview slot is torn down automatically.
+> Render's PR Preview Environments (available on some plans) can give each pull request its own URL
+> (exposed to the app via the `RENDER_EXTERNAL_URL` environment variable) if you want per-PR visual
+> regression checks — wiring that into a GitHub Action is a natural next step but isn't included here.
 
 ---
 
@@ -275,17 +242,19 @@ preview slot is torn down automatically.
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
 | `ci.yml` | push / PR to `main` | Restore, build (warnings as errors), test, publish artifact |
-| `deploy-test.yml` | push to `main` | Build, test, deploy to Azure App Service (test) |
-| `pr-preview.yml` | pull request | Build, deploy preview slot, output preview URL, run Meticulous, tear down on close |
+
+Deployment itself is handled by Render (auto-deploy on push to `main`), not GitHub Actions.
 
 ## Notes & disclaimers
 
 - **Demo authentication only.** Credentials come from configuration and the login/logout endpoints skip
   antiforgery for simplicity. Replace with ASP.NET Core Identity (or an external IdP) for real use.
-- **SQLite** is used for zero-configuration demoing. The schema is created via
-  `EnsureCreated()`; there are no EF migrations.
+- **PostgreSQL** is the runtime database. The schema is created via `EnsureCreated()`; there are no EF
+  migrations. Unit tests use an isolated in-memory SQLite database for speed — this has no bearing on the
+  production provider.
 - Seed data is **deterministic** so that Meticulous visual snapshots stay reproducible across runs.
-- No secrets are stored in source — runtime credentials come from configuration/environment variables.
+- No secrets are stored in source — runtime credentials (including the database connection string) come
+  from environment variables set directly in the hosting provider's dashboard.
 
 ## License
 
