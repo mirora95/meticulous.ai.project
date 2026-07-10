@@ -30,7 +30,12 @@
         <MudTh Style="text-align:right">Actions</MudTh>
     </HeaderContent>
     <RowTemplate>
-        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Name">
+            <div class="d-flex align-center ga-2">
+                <MudAvatar Size="Size.Small" Color="@AvatarColor(context.Id)" data-testid="customer-avatar">@Initials(context.Name)</MudAvatar>
+                <MudText>@context.Name</MudText>
+            </div>
+        </MudTd>
         <MudTd DataLabel="Company">@context.Company</MudTd>
         <MudTd DataLabel="Email">@context.Email</MudTd>
         <MudTd DataLabel="Location">@context.City, @context.Country</MudTd>
@@ -145,4 +150,24 @@
         CustomerStatus.Inactive => Color.Default,
         _ => Color.Default
     };
+
+    // Cycles through the palette by Id (not a name hash, which .NET randomizes per process) so
+    // avatar colors stay stable across app restarts and Meticulous visual snapshots.
+    private static readonly Color[] AvatarPalette =
+    [
+        Color.Primary, Color.Secondary, Color.Info, Color.Success, Color.Warning, Color.Tertiary
+    ];
+
+    private static Color AvatarColor(int id) => AvatarPalette[id % AvatarPalette.Length];
+
+    private static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant()
+        };
+    }
 }

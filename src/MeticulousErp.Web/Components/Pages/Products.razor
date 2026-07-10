@@ -35,7 +35,20 @@
         <MudTd DataLabel="SKU">@context.Sku</MudTd>
         <MudTd DataLabel="Category">@context.Category</MudTd>
         <MudTd DataLabel="Price" Style="text-align:right">@context.Price.ToString("C")</MudTd>
-        <MudTd DataLabel="Stock" Style="text-align:right">@context.StockQuantity</MudTd>
+        <MudTd DataLabel="Stock" Style="text-align:right">
+            @if (context.StockQuantity == 0)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Error" data-testid="product-stock-chip">Out of stock</MudChip>
+            }
+            else if (context.StockQuantity < LowStockThreshold)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning" data-testid="product-stock-chip">Low · @context.StockQuantity</MudChip>
+            }
+            else
+            {
+                @context.StockQuantity
+            }
+        </MudTd>
         <MudTd DataLabel="Active">
             @if (context.IsActive)
             {
@@ -62,6 +75,8 @@
 </MudTable>
 
 @code {
+    private const int LowStockThreshold = 10;
+
     private MudTable<Product> _table = default!;
     private string? _search;
     private bool _loading;

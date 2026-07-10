@@ -128,7 +128,12 @@ public static class DataSeeder
                 Category = ProductCategories[i % ProductCategories.Length],
                 Description = $"High-quality {name.ToLowerInvariant()} for the modern workspace.",
                 Price = price,
-                StockQuantity = 25 + (i * 13 % 200),
+                StockQuantity = i switch
+                {
+                    _ when i % 6 == 0 => 0, // out of stock
+                    _ when i % 5 == 0 => 4, // low stock
+                    _ => 25 + (i * 13 % 200)
+                },
                 IsActive = i % 9 != 0
             });
         }
