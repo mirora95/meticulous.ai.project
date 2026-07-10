@@ -154,7 +154,8 @@ and the snippet's `data-is-production-environment` flag is set accordingly.
 ## Health endpoint
 
 `GET /health` returns `200 Healthy` when the app and its database are reachable. It is used by the Docker
-health check and by the PR preview workflow before Meticulous runs.
+health check and by the `track-staging-deployment.yml` workflow to confirm the Render staging service is
+back up after a deploy.
 
 ## Testing
 
@@ -218,6 +219,15 @@ Then, in the service's **Environment** tab, set:
 
 Render auto-deploys on every push to `main` once connected — no GitHub Actions deploy step is required.
 
+The staging service for this project is deployed at <https://meticulous-ai-project.onrender.com/>.
+`.github/workflows/track-staging-deployment.yml` runs on every push to `main`: it waits for that URL's
+`/health` endpoint to come back up, then records the push as a GitHub Deployment against a `staging`
+environment (via the job's `environment: {name, url}`). This gives the commit/PR a "View deployment" link
+and populates the repo's **Environments** tab with staging's deployment history — Render still does the
+actual deploying; this workflow only observes and records it. Note it confirms *a* healthy deployment, not
+necessarily that the exact pushed commit is live yet (Render doesn't expose deploy-status per commit
+without its own API), so treat the recorded timestamp as approximate.
+
 ### 6. Create a Meticulous project
 
 Sign in at <https://app.meticulous.ai/>, create a project, and copy its **Project ID** and an **API token**.
@@ -242,6 +252,7 @@ GitHub Action pointed at your Render service URL, run manually or on a schedule/
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
 | `ci.yml` | push / PR to `main` | Restore, build (warnings as errors), test, publish artifact |
+| `track-staging-deployment.yml` | push to `main` | Waits for the Render staging service to become healthy, then records the deployment against the `staging` GitHub Environment |
 
 Deployment itself is handled by Render (auto-deploy on push to `main`), not GitHub Actions.
 
